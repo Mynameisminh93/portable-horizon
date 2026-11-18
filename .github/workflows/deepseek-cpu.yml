@@ -13,7 +13,7 @@ permissions:
 jobs:
   run-model:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -110,9 +110,69 @@ jobs:
               "stream": false
             }'
 
-      - name: Print server log if failed
+      - name: Install Cloudflare Tunnel
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            --output cloudflared
+          sudo install -m 0755 cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Publish temporary HTTPS endpoint
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          nohup cloudflared tunnel --no-autoupdate \
+            --url http://127.0.0.1:1234 \
+            --logfile tunnel.log \
+            > cloudflared-console.log 2>&1 &
+          echo $! > cloudflared.pid
+
+          TUNNEL_URL=""
+          for i in $(seq 1 90); do
+            TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log cloudflared-console.log 2>/dev/null | head -n 1 || true)"
+            if [ -n "${TUNNEL_URL}" ]; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "${TUNNEL_URL}" ]; then
+            echo "Cloudflare Tunnel did not provide a public URL."
+            tail -100 tunnel.log 2>/dev/null || true
+            tail -100 cloudflared-console.log 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "=============================================="
+          echo "PUBLIC_API_BASE_URL=${TUNNEL_URL}"
+          echo "Models endpoint: ${TUNNEL_URL}/v1/models"
+          echo "Chat endpoint: ${TUNNEL_URL}/v1/chat/completions"
+          echo "Use Authorization: Bearer <your DEEPSEEK_API_KEY>"
+          echo "Keep this URL and API key private."
+          echo "=============================================="
+
+          curl --fail --silent --show-error "${TUNNEL_URL}/health"
+          echo
+          echo "Tunnel health check: OK"
+
+      - name: Keep temporary API online
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "Temporary API will remain available while this job is running."
+          sleep 1800
+
+      - name: Print server logs if failed
         if: failure()
         run: |
           if [ -f server.log ]; then
             tail -200 server.log
+          fi
+          if [ -f tunnel.log ]; then
+            tail -100 tunnel.log
+          fi
+          if [ -f cloudflared-console.log ]; then
+            tail -100 cloudflared-console.log
           fi
