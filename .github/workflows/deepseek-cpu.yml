@@ -1,4 +1,5 @@
 name: DeepSeek Coder CPU API Test
+# Fresh run requested after updating DEEPSEEK_API_KEY.
 
 on:
   workflow_dispatch:
