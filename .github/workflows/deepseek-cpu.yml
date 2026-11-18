@@ -111,7 +111,6 @@ jobs:
             }'
 
       - name: Install Cloudflare Tunnel
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 \
@@ -121,7 +120,6 @@ jobs:
           cloudflared --version
 
       - name: Publish temporary HTTPS endpoint
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           nohup cloudflared tunnel --no-autoupdate \
@@ -159,7 +157,6 @@ jobs:
           echo "Tunnel health check: OK"
 
       - name: Keep temporary API online
-        if: github.event_name == 'workflow_dispatch'
         run: |
           echo "Temporary API will remain available while this job is running."
           sleep 1800
