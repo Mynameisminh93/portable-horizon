@@ -153,8 +153,25 @@ jobs:
           echo "Keep this URL and API key private."
           echo "=============================================="
 
-          curl --fail --silent --show-error "${TUNNEL_URL}/health"
-          echo
+          echo "Waiting for Cloudflare DNS and tunnel routing to become ready..."
+          READY=0
+          for i in $(seq 1 60); do
+            if curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "${TUNNEL_URL}/health" >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            echo "Tunnel not reachable yet (attempt ${i}/60); retrying..."
+            sleep 5
+          done
+
+          if [ "${READY}" -ne 1 ]; then
+            echo "Cloudflare hostname did not become reachable within 5 minutes."
+            echo "The model API is healthy locally; this is a tunnel/DNS readiness failure."
+            tail -100 tunnel.log 2>/dev/null || true
+            tail -100 cloudflared-console.log 2>/dev/null || true
+            exit 1
+          fi
+
           echo "Tunnel health check: OK"
 
       - name: Keep temporary API online
