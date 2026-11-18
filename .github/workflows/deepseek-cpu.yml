@@ -44,15 +44,20 @@ jobs:
       - name: Download DeepSeek Coder 1.3B Q4_K_M
         run: |
           set -euo pipefail
+          python3 -m pip install --user --upgrade huggingface_hub
+          export PATH="$HOME/.local/bin:$PATH"
           mkdir -p models
           MODEL_FILE="deepseek-coder-1.3b-instruct-Q4_K_M.gguf"
-          MODEL_URL="https://huggingface.co/tensorblock/deepseek-coder-1.3b-instruct-GGUF/resolve/main/${MODEL_FILE}"
-          curl --fail --location --retry 5 --retry-all-errors \
-            --connect-timeout 30 \
-            --output "models/${MODEL_FILE}" "${MODEL_URL}"
-          test -s "models/${MODEL_FILE}"
-          echo "Downloaded model:"
-          ls -lh "models/${MODEL_FILE}"
+          hf download tensorblock/deepseek-coder-1.3b-instruct-GGUF "$MODEL_FILE" \
+            --local-dir models
+          test -s "models/$MODEL_FILE"
+          MODEL_BYTES="$(stat -c%s "models/$MODEL_FILE")"
+          echo "Downloaded model size: $MODEL_BYTES bytes"
+          if [ "$MODEL_BYTES" -lt 700000000 ]; then
+            echo "Model file is unexpectedly small; refusing to start server."
+            exit 1
+          fi
+          ls -lh "models/$MODEL_FILE"
 
       - name: Start local OpenAI-compatible API
         env:
